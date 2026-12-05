@@ -1,0 +1,248 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: informerconfigs.informer.drp-safe.com
+spec:
+  group: informer.drp-safe.com
+  names:
+    kind: InformerConfig
+    listKind: InformerConfigList
+    plural: informerconfigs
+    shortNames:
+    - infcfg
+    singular: informerconfig
+  scope: Cluster
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.version
+      name: Version
+      type: string
+    - jsonPath: .spec.reportBaseURL
+      name: Base URL
+      type: string
+    - jsonPath: .status.informers
+      name: Informers
+      type: integer
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: 'InformerConfig : configuration commune (version, URL de base,
+          jeton, réseau).'
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: |-
+              InformerConfigSpec : réglages communs à tous les Informer qui la référencent.
+              Modifier version ou reportBaseURL ici met à jour tous ces Informer.
+            properties:
+              allowInsecure:
+                description: Autorise une URL en http:// (appel interne au cluster,
+                  en clair).
+                type: boolean
+              destination:
+                description: Flux de sortie vers l'API destinataire.
+                properties:
+                  external:
+                    description: |-
+                      ExternalDestination : l'API destinataire est hors du cluster.
+
+                      Piège : si le nom de l'API résout vers une IP de NŒUD de ce cluster (service
+                      du cluster joint par son nom public), Envoy redirige le hostPort 443 vers
+                      10443 AVANT l'évaluation de la règle. Il faut alors les IP des nœuds et le
+                      port 10443, sinon la règle ne correspond à rien, sans erreur. Préférer
+                      inCluster pour une API du cluster.
+                    properties:
+                      cidrs:
+                        description: Blocs d'adresses autorisés, ex. 203.0.113.10/32.
+                        items:
+                          type: string
+                        minItems: 1
+                        type: array
+                      port:
+                        default: 443
+                        format: int32
+                        maximum: 65535
+                        minimum: 1
+                        type: integer
+                    required:
+                    - cidrs
+                    type: object
+                  inCluster:
+                    description: |-
+                      InClusterDestination : l'API destinataire est un service du cluster. La
+                      NetworkPolicy vise ses pods, sur le port du CONTENEUR (pas celui du Service :
+                      la règle s'évalue après la traduction d'adresse).
+                    properties:
+                      namespace:
+                        minLength: 1
+                        type: string
+                      podSelector:
+                        additionalProperties:
+                          type: string
+                        minProperties: 1
+                        type: object
+                      port:
+                        format: int32
+                        maximum: 65535
+                        minimum: 1
+                        type: integer
+                    required:
+                    - namespace
+                    - podSelector
+                    - port
+                    type: object
+                type: object
+                x-kubernetes-validations:
+                - message: renseigner exactement un de inCluster ou external
+                  rule: has(self.inCluster) != has(self.external)
+              image:
+                default: ghcr.io/drp-safe/informer
+                description: Image d'informer, sans tag.
+                type: string
+              podLabels:
+                additionalProperties:
+                  type: string
+                description: |-
+                  Labels ajoutés aux pods informer, ex. ceux qu'exige la règle d'entrée de
+                  l'API destinataire. app=informer est toujours posé.
+                type: object
+              reportBaseURL:
+                description: URL de base du POST ; chaque Informer y ajoute son reportPath.
+                pattern: ^https?://[^/?#\s]+
+                type: string
+              schedule:
+                default: 15 4 * * *
+                description: |-
+                  Planification par défaut des CronJobs, au format cron standard à 5
+                  champs (minute heure jour mois jour-de-semaine), ex. "15 4 * * *" pour
+                  chaque jour à 4 h 15, ou "@daily", "@every 6h".
+                type: string
+              timeZone:
+                default: Europe/Paris
+                description: Fuseau horaire de la planification (base IANA).
+                type: string
+              tokenSecretRef:
+                description: |-
+                  Jeton Bearer, lu dans un Secret du namespace de l'opérateur et recopié
+                  dans le namespace de chaque Informer.
+                properties:
+                  key:
+                    default: REPORT_TOKEN
+                    type: string
+                  name:
+                    minLength: 1
+                    type: string
+                required:
+                - name
+                type: object
+              version:
+                description: Version (tag d'image) d'informer déployée par défaut,
+                  ex. 1.1.0.
+                pattern: ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$
+                type: string
+            required:
+            - destination
+            - reportBaseURL
+            - tokenSecretRef
+            - version
+            type: object
+          status:
+            description: 'InformerConfigStatus : état observé.'
+            properties:
+              apiServerEndpoints:
+                description: |-
+                  IP:port de l'API server autorisés par les NetworkPolicy, relevés dans
+                  l'EndpointSlice du service default/kubernetes.
+                items:
+                  type: string
+                type: array
+              conditions:
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+              informers:
+                description: Informer qui référencent cette configuration.
+                format: int32
+                type: integer
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

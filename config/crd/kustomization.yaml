@@ -1,0 +1,6 @@
+# CRD générées par controller-gen (make manifests) : ne pas éditer à la main.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - informer.drp-safe.com_informerconfigs.yaml
+  - informer.drp-safe.com_informers.yaml

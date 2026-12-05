@@ -1,0 +1,30 @@
+# Exemple d'installation de l'opérateur. Appliquer avec :
+#   kubectl apply -k config/samples/overlay/
+# puis, une fois la CRD enregistrée (elle ne l'est pas encore au premier apply) :
+#   kubectl apply -f config/samples/informerconfig.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../default
+
+images:
+  - name: ghcr.io/drp-safe/informer-operator
+    newTag: "0.1.0"
+
+# Jeton Bearer recopié par l'opérateur dans chaque namespace inventorié.
+# Fichier non versionné (voir informer.secrets.env.example).
+secretGenerator:
+  - name: informer-token
+    namespace: informer-operator
+    envs:
+      - informer.secrets.env
+    options:
+      # Nom stable : l'InformerConfig le référence par son nom.
+      disableNameSuffixHash: true
+
+patches:
+  - path: networkpolicy-patch.yaml
+    target:
+      kind: NetworkPolicy
+      name: informer-operator

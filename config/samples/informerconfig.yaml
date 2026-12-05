@@ -1,0 +1,32 @@
+# Configuration commune. Changer version ou reportBaseURL ici met à jour tous
+# les Informer qui la référencent (configRef: default, la valeur par défaut).
+apiVersion: informer.drp-safe.com/v1alpha1
+kind: InformerConfig
+metadata:
+  name: default
+spec:
+  version: "1.1.0"
+  reportBaseURL: http://pra-backend.pra.svc.cluster.local:8080
+  # Appel interne au cluster, en clair.
+  allowInsecure: true
+  # Secret du namespace de l'opérateur ; recopié dans chaque namespace inventorié.
+  tokenSecretRef:
+    name: informer-token
+    key: REPORT_TOKEN
+  # Chaque jour à 4 h 15, heure de Paris ; surchargeable par Informer.
+  schedule: "15 4 * * *"
+  timeZone: Europe/Paris
+  # Labels qu'exige la règle d'entrée de l'API destinataire.
+  podLabels:
+    env: production
+  # Flux de sortie vers l'API destinataire : pods du backend, port du CONTENEUR.
+  destination:
+    inCluster:
+      namespace: pra
+      podSelector:
+        app: pra-backend
+      port: 8080
+    # Ou, pour une API hors du cluster :
+    # external:
+    #   cidrs: ["203.0.113.10/32"]
+    #   port: 443

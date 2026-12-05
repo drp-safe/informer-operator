@@ -1,0 +1,7 @@
+.git
+.github
+config
+bin
+*.secrets.env
+*.dec.env
+README.md

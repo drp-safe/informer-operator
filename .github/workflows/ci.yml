@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - name: go vet
+        run: go vet ./...
+      # Le code généré (DeepCopy, CRD, ClusterRole) doit être à jour : un
+      # marqueur modifié sans `make generate manifests` diverge en silence.
+      - name: Code généré à jour
+        run: |
+          make generate manifests
+          git diff --exit-code -- api config || (echo "Lancer : make generate manifests" && exit 1)
+      - name: Tests (unitaires + envtest)
+        run: make test
+      - name: Les manifestes kustomize se construisent
+        run: kubectl kustomize config/default > /dev/null
+      - name: Image non-root
+        run: grep -q '^USER appuser' Dockerfile

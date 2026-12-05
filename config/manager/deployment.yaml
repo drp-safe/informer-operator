@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: informer-operator
+  namespace: informer-operator
+spec:
+  # Une seule instance suffit ; l'élection de meneur évite deux réconciliations
+  # concurrentes pendant un déploiement progressif.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: informer-operator
+  template:
+    metadata:
+      labels:
+        app: informer-operator
+    spec:
+      serviceAccountName: informer-operator
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: manager
+          image: ghcr.io/drp-safe/informer-operator
+          args:
+            - --leader-elect
+            - --health-probe-bind-address=:8081
+          env:
+            # Namespace des Secrets de jeton et de l'élection de meneur.
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          ports:
+            - name: probes
+              containerPort: 8081
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: probes
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: probes
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 256Mi

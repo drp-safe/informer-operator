@@ -1,0 +1,19 @@
+# Inventaire du namespace longhorn-system. L'opérateur y crée CronJob,
+# NetworkPolicy, ConfigMap, Secret, ServiceAccount, Role et RoleBinding, tous
+# nommés d'après cet Informer et supprimés avec lui.
+apiVersion: informer.drp-safe.com/v1alpha1
+kind: Informer
+metadata:
+  name: informer
+  namespace: longhorn-system
+spec:
+  reportPath: /api/webhooks/image-inventory?system_id=00000000-0000-0000-0000-000000000000
+  # Facultatif : surcharges de la configuration commune.
+  # version: "1.0.1"
+  # schedule: "0 */6 * * *"
+  # timeZone: UTC
+  # suspend: true
+  images:
+    # Noms sans tag ; une image dans les deux listes est refusée (Ready=False, InvalidSpec).
+    exclude: []
+    include: []
