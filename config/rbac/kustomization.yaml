@@ -1,0 +1,7 @@
+# role.yaml est généré depuis les marqueurs +kubebuilder:rbac du code (make manifests).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - service_account.yaml
+  - role.yaml
+  - role_binding.yaml

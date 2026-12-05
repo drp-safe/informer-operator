@@ -1,0 +1,9 @@
+# Endpoints réels de l'API server (IP des nœuds du plan de contrôle, port 6443) :
+# kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes
+- op: replace
+  path: /spec/egress/0/to
+  value:
+    - ipBlock:
+        cidr: 192.0.2.10/32
+    - ipBlock:
+        cidr: 192.0.2.11/32

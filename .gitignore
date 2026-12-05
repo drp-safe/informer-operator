@@ -1,0 +1,6 @@
+/manager
+/bin
+*.test
+.env
+*.dec.env
+*.secrets.env

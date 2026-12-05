@@ -1,0 +1,32 @@
+# L'opérateur ne parle qu'à l'API server : aucune entrée, et en sortie
+# seulement l'API server. Pas de DNS : la configuration in-cluster joint
+# l'API server par l'IP de KUBERNETES_SERVICE_HOST.
+#
+# Les sondes de vie du kubelet viennent du nœud et ne sont pas filtrées par
+# une NetworkPolicy sur ce cluster (Canal/Calico autorisent l'hôte).
+#
+# L'adresse ci-dessous est une valeur de documentation (RFC 5737) : l'overlay
+# la remplace par les endpoints réels de l'API server, ceux que donne
+# `kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes`.
+# La règle s'évalue APRÈS la traduction d'adresse : viser la ClusterIP du
+# service `kubernetes` ou le port 443 ne laisserait rien passer.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: informer-operator
+  namespace: informer-operator
+spec:
+  podSelector:
+    matchLabels:
+      app: informer-operator
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    # 0 — API server.
+    - to:
+        - ipBlock:
+            cidr: 192.0.2.1/32
+      ports:
+        - protocol: TCP
+          port: 6443
