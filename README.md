@@ -19,9 +19,24 @@ Tout se pilote avec `kubectl`.
 | Ressource | Portée | Rôle |
 |---|---|---|
 | `InformerConfig` (`infcfg`) | cluster | Réglages communs : version d'informer, URL de base, jeton, planification par défaut, flux réseau vers l'API destinataire. |
-| `Informer` (`inf`) | namespace | Un inventaire du namespace où il est créé : complément d'URL, filtrage des images, surcharges éventuelles. |
+| `Informer` (`inf`) | namespace | Un inventaire du namespace où il est créé : paramètres d'URL, filtrage des images, surcharges éventuelles. |
 
 Exemples commentés : [config/samples/](config/samples/).
+
+### URL d'envoi
+
+L'URL du POST est composée par l'opérateur :
+
+```
+InformerConfig.reportBaseURL + InformerConfig.reportPath + ?Informer.reportParams
+http://pra-backend.pra.svc.cluster.local:8080 + /api/webhooks/image-inventory + ?system_id=4421eea5-…
+```
+
+- `reportParams` est une map clé/valeur, encodée par l'opérateur. Les clés sont triées, donc le résultat est stable.
+- Un `Informer` peut porter son propre `reportPath`, qui remplace celui de la configuration. Sa query éventuelle est conservée : c'est la forme des versions 1.0.x, toujours acceptée.
+- Une même clé présente à la fois dans cette query et dans `reportParams` est refusée (`InvalidSpec`).
+
+L'URL effective est affichée par `kubectl get informers -A -o wide`.
 
 ## Opérations courantes
 
@@ -33,8 +48,9 @@ kubectl get informers -A -o wide          # ajoute l'URL complète du POST
 # Mettre TOUS les informers d'une configuration à une nouvelle version
 kubectl patch infcfg default --type merge -p '{"spec":{"version":"1.2.0"}}'
 
-# Changer l'URL de base du report pour tous
+# Changer l'URL de base ou le chemin du report pour tous
 kubectl patch infcfg default --type merge -p '{"spec":{"reportBaseURL":"https://inventory.example.com"}}'
+kubectl patch infcfg default --type merge -p '{"spec":{"reportPath":"/api/webhooks/image-inventory"}}'
 
 # Changer la période d'exécution : pour tous, ou pour un seul
 kubectl patch infcfg default --type merge -p '{"spec":{"schedule":"0 3 * * *"}}'
@@ -83,7 +99,7 @@ Valeurs possibles de `REASON` :
 | `Deployed` | Tout est en place. | — |
 | `ConfigNotFound` | L'`InformerConfig` de `configRef` n'existe pas. | La créer : l'Informer se déploie alors tout seul. |
 | `TokenNotFound` | Secret ou clé du jeton absent dans le namespace de l'opérateur. | Créer le Secret. |
-| `InvalidSpec` | Configuration refusée **avant** déploiement. Causes possibles : image dans `include` et `exclude`, tag ou digest dans une liste, planification ou fuseau invalide, `reportPath` absolu. | Corriger d'après le message (`kubectl describe informer`). Rien n'est modifié tant que ce n'est pas fait. |
+| `InvalidSpec` | Configuration refusée **avant** déploiement. Causes possibles : image dans `include` et `exclude`, tag ou digest dans une liste, planification ou fuseau invalide, `reportPath` absolu, clé à la fois dans la query de `reportPath` et dans `reportParams`, ni chemin ni paramètres. | Corriger d'après le message (`kubectl describe informer`). Rien n'est modifié tant que ce n'est pas fait. |
 | `Conflict` | Un objet de même nom existe déjà et n'appartient pas à cet Informer, par exemple un CronJob déployé par kustomize. | L'opérateur ne l'écrase jamais : supprimer l'objet, ou renommer l'Informer. |
 | `APIServerUnknown` | Aucune adresse prête dans l'EndpointSlice `default/kubernetes`. | Nouvel essai automatique chaque minute. |
 | `ApplyFailed` | Refus de l'API server. | Voir le message ; nouvel essai automatique. |

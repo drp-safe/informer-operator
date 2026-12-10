@@ -7,6 +7,7 @@ package imagename
 import (
 	"fmt"
 	"net/url"
+	"sort"
 	"strings"
 )
 
@@ -89,4 +90,44 @@ func JoinURL(base, sub string) (string, error) {
 		u.RawQuery += "&" + ref.RawQuery
 	}
 	return u.String(), nil
+}
+
+// ReportSuffix calcule le complément ajouté à l'URL de base : chemin de
+// l'Informer s'il en a un, sinon celui de la configuration, puis les
+// paramètres de l'Informer en query. Les clés sont triées : le résultat est
+// stable d'une réconciliation à l'autre. Une clé présente à la fois dans la
+// query du chemin et dans params est refusée plutôt qu'arbitrée.
+func ReportSuffix(cfgPath, infPath string, params map[string]string) (string, error) {
+	p := strings.TrimSpace(infPath)
+	if p == "" {
+		p = strings.TrimSpace(cfgPath)
+	}
+	ref, err := url.Parse(p)
+	if err != nil || ref.Scheme != "" || ref.Host != "" || ref.Fragment != "" {
+		return "", fmt.Errorf("reportPath invalide : %q (chemin relatif à l'URL de base, query permise)", p)
+	}
+	q := ref.Query()
+	var dup []string
+	for k, v := range params {
+		if k == "" {
+			return "", fmt.Errorf("reportParams : clé vide")
+		}
+		if q.Has(k) {
+			dup = append(dup, k)
+			continue
+		}
+		q.Set(k, v)
+	}
+	if len(dup) > 0 {
+		sort.Strings(dup)
+		return "", fmt.Errorf("paramètre(s) à la fois dans reportPath et reportParams : %s", strings.Join(dup, ", "))
+	}
+	if ref.Path == "" && len(q) == 0 {
+		return "", fmt.Errorf("ni reportPath (configuration ou Informer) ni reportParams : URL d'envoi incomplète")
+	}
+	out := ref.Path
+	if len(q) > 0 {
+		out += "?" + q.Encode()
+	}
+	return out, nil
 }

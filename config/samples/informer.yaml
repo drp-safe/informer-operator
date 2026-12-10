@@ -7,7 +7,13 @@ metadata:
   name: informer
   namespace: longhorn-system
 spec:
-  reportPath: /api/webhooks/image-inventory?system_id=00000000-0000-0000-0000-000000000000
+  # Paramètres propres à ce namespace, ajoutés en query au chemin de la
+  # configuration (encodés par l'opérateur).
+  reportParams:
+    system_id: 00000000-0000-0000-0000-000000000000
+  # Facultatif : chemin propre à cet Informer, à la place de celui de la
+  # configuration (query permise, forme des versions 1.0.x).
+  # reportPath: /api/webhooks/image-inventory
   # Facultatif : surcharges de la configuration commune.
   # version: "1.0.1"
   # schedule: "0 */6 * * *"

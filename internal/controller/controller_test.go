@@ -143,6 +143,7 @@ func setupConfig(t *testing.T, name, secret string) {
 		Spec: v1alpha1.InformerConfigSpec{
 			Image: "ghcr.io/drp-safe/informer", Version: "1.1.0",
 			ReportBaseURL: "http://pra-backend.pra.svc.cluster.local:8080", AllowInsecure: true,
+			ReportPath:     "/api/webhooks/image-inventory",
 			TokenSecretRef: v1alpha1.SecretKeyRef{Name: secret, Key: "REPORT_TOKEN"},
 			Schedule:       "15 4 * * *", TimeZone: "Europe/Paris",
 			PodLabels: map[string]string{"env": "production"},
@@ -156,7 +157,7 @@ func setupConfig(t *testing.T, name, secret string) {
 func informer(ns, name, cfg string) *v1alpha1.Informer {
 	return &v1alpha1.Informer{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
-		Spec:       v1alpha1.InformerSpec{ConfigRef: cfg, ReportPath: "/api/webhooks/image-inventory?system_id=" + ns},
+		Spec:       v1alpha1.InformerSpec{ConfigRef: cfg, ReportParams: map[string]string{"system_id": ns}},
 	}
 }
 
@@ -206,6 +207,7 @@ func TestDeployUpgradeAndRotate(t *testing.T) {
 	_ = get(cfg, "", "default")
 	cfg.Spec.Version = "1.2.0"
 	cfg.Spec.ReportBaseURL = "http://autre-backend.pra.svc.cluster.local:8080"
+	cfg.Spec.ReportPath = "/api/v2/inventory"
 	if err := k8s.Update(ctx, cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -215,8 +217,14 @@ func TestDeployUpgradeAndRotate(t *testing.T) {
 		}
 		cm := &corev1.ConfigMap{}
 		_ = get(cm, "longhorn-system", "informer-settings")
-		if !strings.Contains(cm.Data["config.yaml"], "base_url: http://autre-backend") {
+		if !strings.Contains(cm.Data["config.yaml"], "base_url: http://autre-backend") ||
+			!strings.Contains(cm.Data["config.yaml"], "path: /api/v2/inventory?system_id=longhorn-system") {
 			return fmt.Errorf("config.yaml : %s", cm.Data["config.yaml"])
+		}
+		got := &v1alpha1.Informer{}
+		_ = get(got, "longhorn-system", "informer")
+		if got.Status.ReportURL != "http://autre-backend.pra.svc.cluster.local:8080/api/v2/inventory?system_id=longhorn-system" {
+			return fmt.Errorf("URL au statut : %s", got.Status.ReportURL)
 		}
 		return nil
 	})
@@ -364,6 +372,32 @@ func TestInvalidSpecAndMissingConfig(t *testing.T) {
 	ready(t, "glitchtip", "informer", metav1.ConditionTrue, ReasonDeployed)
 }
 
+// Forme 1.0.0 (chemin et query sur l'Informer) toujours acceptée ; une clé
+// à la fois dans cette query et dans reportParams est refusée.
+func TestLegacyReportPath(t *testing.T) {
+	ctx := context.Background()
+	setupConfig(t, "default", "informer-token")
+	namespace(t, "legacy")
+	old := &v1alpha1.Informer{
+		ObjectMeta: metav1.ObjectMeta{Name: "informer", Namespace: "legacy"},
+		Spec:       v1alpha1.InformerSpec{ReportPath: "/api/webhooks/image-inventory?system_id=ancien"},
+	}
+	create(t, old)
+	inf := ready(t, "legacy", "informer", metav1.ConditionTrue, ReasonDeployed)
+	// La configuration default est partagée : seule la fin de l'URL compte ici.
+	if !strings.HasSuffix(inf.Status.ReportURL, ":8080/api/webhooks/image-inventory?system_id=ancien") {
+		t.Errorf("URL : %s", inf.Status.ReportURL)
+	}
+	inf.Spec.ReportParams = map[string]string{"system_id": "nouveau"}
+	if err := k8s.Update(ctx, inf); err != nil {
+		t.Fatal(err)
+	}
+	inf = ready(t, "legacy", "informer", metav1.ConditionFalse, ReasonInvalidSpec)
+	if c := meta.FindStatusCondition(inf.Status.Conditions, ConditionReady); !strings.Contains(c.Message, "system_id") {
+		t.Errorf("message : %s", c.Message)
+	}
+}
+
 func TestCRDValidation(t *testing.T) {
 	cfg := &v1alpha1.InformerConfig{
 		ObjectMeta: metav1.ObjectMeta{Name: "deux-destinations"},
@@ -383,6 +417,12 @@ func TestCRDValidation(t *testing.T) {
 	cfg.Spec.ReportBaseURL = "pra-backend:8080"
 	if err := k8s.Create(context.Background(), cfg); err == nil {
 		t.Error("URL de base sans schéma acceptée")
+	}
+	namespace(t, "cle-vide")
+	inf := informer("cle-vide", "informer", "")
+	inf.Spec.ReportParams = map[string]string{"": "x"}
+	if err := k8s.Create(context.Background(), inf); err == nil || !strings.Contains(err.Error(), "clé de paramètre vide") {
+		t.Errorf("clé de paramètre vide acceptée : %v", err)
 	}
 }
 

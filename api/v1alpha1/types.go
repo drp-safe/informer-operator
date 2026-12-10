@@ -71,7 +71,7 @@ type Destination struct {
 }
 
 // InformerConfigSpec : réglages communs à tous les Informer qui la référencent.
-// Modifier version ou reportBaseURL ici met à jour tous ces Informer.
+// Modifier version, reportBaseURL ou reportPath ici met à jour tous ces Informer.
 type InformerConfigSpec struct {
 	// Image d'informer, sans tag.
 	// +kubebuilder:default="ghcr.io/drp-safe/informer"
@@ -80,9 +80,14 @@ type InformerConfigSpec struct {
 	// Version (tag d'image) d'informer déployée par défaut, ex. 1.1.0.
 	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`
 	Version string `json:"version"`
-	// URL de base du POST ; chaque Informer y ajoute son reportPath.
+	// URL de base du POST (schéma et hôte), ex. https://app.example.com.
+	// L'URL envoyée est reportBaseURL + reportPath + ?reportParams de l'Informer.
 	// +kubebuilder:validation:Pattern=`^https?://[^/?#\s]+`
 	ReportBaseURL string `json:"reportBaseURL"`
+	// Chemin commun ajouté à reportBaseURL, ex. /api/webhooks/image-inventory.
+	// Un Informer peut le remplacer par son propre reportPath.
+	// +optional
+	ReportPath string `json:"reportPath,omitempty"`
 	// Autorise une URL en http:// (appel interne au cluster, en clair).
 	// +optional
 	AllowInsecure bool `json:"allowInsecure,omitempty"`
@@ -127,6 +132,7 @@ type InformerConfigStatus struct {
 // +kubebuilder:subresource:status
 // +kubebuilder:printcolumn:name="Version",type=string,JSONPath=`.spec.version`
 // +kubebuilder:printcolumn:name="Base URL",type=string,JSONPath=`.spec.reportBaseURL`
+// +kubebuilder:printcolumn:name="Path",type=string,JSONPath=`.spec.reportPath`
 // +kubebuilder:printcolumn:name="Informers",type=integer,JSONPath=`.status.informers`
 // +kubebuilder:printcolumn:name="Ready",type=string,JSONPath=`.status.conditions[?(@.type=="Ready")].status`
 type InformerConfig struct {
@@ -161,10 +167,18 @@ type InformerSpec struct {
 	// +kubebuilder:default=default
 	// +optional
 	ConfigRef string `json:"configRef,omitempty"`
-	// Complément ajouté à l'URL de base, query permise, ex.
-	// /api/webhooks/image-inventory?system_id=….
-	// +kubebuilder:validation:MinLength=1
-	ReportPath string `json:"reportPath"`
+	// Paramètres de query propres à cet Informer, ex. system_id: <uuid>.
+	// Encodés par l'opérateur et ajoutés au chemin de la configuration.
+	// +kubebuilder:validation:MaxProperties=20
+	// +kubebuilder:validation:XValidation:rule="self.all(k, size(k) > 0)",message="clé de paramètre vide"
+	// +optional
+	ReportParams map[string]string `json:"reportParams,omitempty"`
+	// Chemin imposé à cet Informer, à la place du reportPath de la
+	// configuration ; query permise (forme 1.0.0 :
+	// /api/webhooks/image-inventory?system_id=…). Une clé présente à la fois
+	// dans cette query et dans reportParams est refusée.
+	// +optional
+	ReportPath string `json:"reportPath,omitempty"`
 	// Version imposée à cet Informer, à la place de celle de la configuration.
 	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`
 	// +optional

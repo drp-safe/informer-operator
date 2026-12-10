@@ -90,11 +90,23 @@ spec:
                       type: string
                     type: array
                 type: object
+              reportParams:
+                additionalProperties:
+                  type: string
+                description: |-
+                  Paramètres de query propres à cet Informer, ex. system_id: <uuid>.
+                  Encodés par l'opérateur et ajoutés au chemin de la configuration.
+                maxProperties: 20
+                type: object
+                x-kubernetes-validations:
+                - message: clé de paramètre vide
+                  rule: self.all(k, size(k) > 0)
               reportPath:
                 description: |-
-                  Complément ajouté à l'URL de base, query permise, ex.
-                  /api/webhooks/image-inventory?system_id=….
-                minLength: 1
+                  Chemin imposé à cet Informer, à la place du reportPath de la
+                  configuration ; query permise (forme 1.0.0 :
+                  /api/webhooks/image-inventory?system_id=…). Une clé présente à la fois
+                  dans cette query et dans reportParams est refusée.
                 type: string
               schedule:
                 description: |-
@@ -112,8 +124,6 @@ spec:
                   la configuration.
                 pattern: ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$
                 type: string
-            required:
-            - reportPath
             type: object
           status:
             description: 'InformerStatus : état observé.'

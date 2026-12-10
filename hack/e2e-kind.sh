@@ -113,7 +113,7 @@ apiVersion: informer.drp-safe.com/v1alpha1
 kind: Informer
 metadata: {name: informer, namespace: demo}
 spec:
-  reportPath: /api/webhooks/image-inventory?system_id=e2e
+  reportParams: {system_id: e2e}
   images: {exclude: [busybox]}
 EOF
 kubectl -n demo wait --for=condition=Ready informer/informer --timeout=60s >/dev/null

@@ -1,4 +1,4 @@
-# Configuration commune. Changer version ou reportBaseURL ici met à jour tous
+# Configuration commune. Changer version, reportBaseURL ou reportPath ici met à jour tous
 # les Informer qui la référencent (configRef: default, la valeur par défaut).
 apiVersion: informer.drp-safe.com/v1alpha1
 kind: InformerConfig
@@ -6,7 +6,9 @@ metadata:
   name: default
 spec:
   version: "1.1.0"
+  # URL envoyée : reportBaseURL + reportPath + ?reportParams de chaque Informer.
   reportBaseURL: http://pra-backend.pra.svc.cluster.local:8080
+  reportPath: /api/webhooks/image-inventory
   # Appel interne au cluster, en clair.
   allowInsecure: true
   # Secret du namespace de l'opérateur ; recopié dans chaque namespace inventorié.
