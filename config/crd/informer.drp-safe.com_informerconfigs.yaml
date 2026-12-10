@@ -23,6 +23,9 @@ spec:
     - jsonPath: .spec.reportBaseURL
       name: Base URL
       type: string
+    - jsonPath: .spec.reportPath
+      name: Path
+      type: string
     - jsonPath: .status.informers
       name: Informers
       type: integer
@@ -55,7 +58,7 @@ spec:
           spec:
             description: |-
               InformerConfigSpec : réglages communs à tous les Informer qui la référencent.
-              Modifier version ou reportBaseURL ici met à jour tous ces Informer.
+              Modifier version, reportBaseURL ou reportPath ici met à jour tous ces Informer.
             properties:
               allowInsecure:
                 description: Autorise une URL en http:// (appel interne au cluster,
@@ -129,8 +132,15 @@ spec:
                   l'API destinataire. app=informer est toujours posé.
                 type: object
               reportBaseURL:
-                description: URL de base du POST ; chaque Informer y ajoute son reportPath.
+                description: |-
+                  URL de base du POST (schéma et hôte), ex. https://app.example.com.
+                  L'URL envoyée est reportBaseURL + reportPath + ?reportParams de l'Informer.
                 pattern: ^https?://[^/?#\s]+
+                type: string
+              reportPath:
+                description: |-
+                  Chemin commun ajouté à reportBaseURL, ex. /api/webhooks/image-inventory.
+                  Un Informer peut le remplacer par son propre reportPath.
                 type: string
               schedule:
                 default: 15 4 * * *

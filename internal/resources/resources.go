@@ -107,7 +107,11 @@ func Build(in Input) (*Desired, error) {
 	if err := imagename.CheckLists(inf.Spec.Images.Include, inf.Spec.Images.Exclude); err != nil {
 		return nil, InvalidSpecError{err}
 	}
-	reportURL, err := imagename.JoinURL(cfg.Spec.ReportBaseURL, inf.Spec.ReportPath)
+	suffix, err := imagename.ReportSuffix(cfg.Spec.ReportPath, inf.Spec.ReportPath, inf.Spec.ReportParams)
+	if err != nil {
+		return nil, InvalidSpecError{err}
+	}
+	reportURL, err := imagename.JoinURL(cfg.Spec.ReportBaseURL, suffix)
 	if err != nil {
 		return nil, InvalidSpecError{err}
 	}
@@ -135,7 +139,7 @@ func Build(in Input) (*Desired, error) {
 
 	var fc fileConfig
 	fc.Report.BaseURL = cfg.Spec.ReportBaseURL
-	fc.Report.Path = inf.Spec.ReportPath
+	fc.Report.Path = suffix
 	fc.Images.Exclude = nonNil(inf.Spec.Images.Exclude)
 	fc.Images.Include = nonNil(inf.Spec.Images.Include)
 	configYAML, err := yaml.Marshal(fc)

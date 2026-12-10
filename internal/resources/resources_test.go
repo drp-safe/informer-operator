@@ -17,8 +17,8 @@ func input() Input {
 		Informer: &v1alpha1.Informer{
 			ObjectMeta: metav1.ObjectMeta{Name: "informer", Namespace: "longhorn-system", UID: "uid-1"},
 			Spec: v1alpha1.InformerSpec{
-				ReportPath: "/api/webhooks/image-inventory?system_id=42",
-				Images:     v1alpha1.ImageFilter{Exclude: []string{"busybox"}},
+				ReportParams: map[string]string{"system_id": "42"},
+				Images:       v1alpha1.ImageFilter{Exclude: []string{"busybox"}},
 			},
 		},
 		Config: &v1alpha1.InformerConfig{
@@ -27,6 +27,7 @@ func input() Input {
 				Image:         "ghcr.io/drp-safe/informer",
 				Version:       "1.1.0",
 				ReportBaseURL: "http://pra-backend.pra.svc.cluster.local:8080",
+				ReportPath:    "/api/webhooks/image-inventory",
 				AllowInsecure: true,
 				Schedule:      "15 4 * * *",
 				TimeZone:      "Europe/Paris",
@@ -174,15 +175,39 @@ func TestBuildOverrides(t *testing.T) {
 	}
 }
 
+// Forme 1.0.0 : chemin et query portés par l'Informer, sans reportParams.
+// Elle reste acceptée et prime sur le chemin de la configuration.
+func TestBuildLegacyReportPath(t *testing.T) {
+	in := input()
+	in.Informer.Spec.ReportParams = nil
+	in.Informer.Spec.ReportPath = "/api/webhooks/image-inventory?system_id=42"
+	in.Config.Spec.ReportPath = "/ignore"
+	d, err := Build(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.ReportURL != "http://pra-backend.pra.svc.cluster.local:8080/api/webhooks/image-inventory?system_id=42" {
+		t.Errorf("URL %q", d.ReportURL)
+	}
+}
+
 func TestBuildErrors(t *testing.T) {
 	cases := map[string]func(*Input){
 		"image dans les deux listes": func(in *Input) { in.Informer.Spec.Images.Include = []string{"docker.io/library/busybox"} },
 		"tag dans une liste":         func(in *Input) { in.Informer.Spec.Images.Exclude = []string{"busybox:1.36"} },
 		"complément absolu":          func(in *Input) { in.Informer.Spec.ReportPath = "https://ailleurs/api" },
-		"planification invalide":     func(in *Input) { in.Informer.Spec.Schedule = "toutes les heures" },
-		"planification à 6 champs":   func(in *Input) { in.Config.Spec.Schedule = "0 15 4 * * *" },
-		"TZ dans l'expression":       func(in *Input) { in.Informer.Spec.Schedule = "TZ=UTC 0 4 * * *" },
-		"fuseau inconnu":             func(in *Input) { in.Informer.Spec.TimeZone = "Europe/Atlantide" },
+		"chemin commun absolu":       func(in *Input) { in.Config.Spec.ReportPath = "https://ailleurs/api" },
+		"paramètre en double": func(in *Input) {
+			in.Informer.Spec.ReportPath = "/api/webhooks/image-inventory?system_id=43"
+		},
+		"ni chemin ni paramètres": func(in *Input) {
+			in.Config.Spec.ReportPath = ""
+			in.Informer.Spec.ReportParams = nil
+		},
+		"planification invalide":   func(in *Input) { in.Informer.Spec.Schedule = "toutes les heures" },
+		"planification à 6 champs": func(in *Input) { in.Config.Spec.Schedule = "0 15 4 * * *" },
+		"TZ dans l'expression":     func(in *Input) { in.Informer.Spec.Schedule = "TZ=UTC 0 4 * * *" },
+		"fuseau inconnu":           func(in *Input) { in.Informer.Spec.TimeZone = "Europe/Atlantide" },
 	}
 	for name, mutate := range cases {
 		in := input()
