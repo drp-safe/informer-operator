@@ -73,7 +73,10 @@ jobs:
     name: Build & Push (v${{ needs.resolve.outputs.version }})
     runs-on: ubuntu-latest
     needs: resolve
-    if: needs.resolve.outputs.build == 'true'
+    # always() : sans lui, ce job est sauté dès qu'un ancêtre (release) l'est,
+    # ce qui est le cas de tout workflow_dispatch : le rebuild ne construisait
+    # jamais rien, même avec build=true.
+    if: always() && needs.resolve.outputs.build == 'true'
     permissions:
       contents: read
       packages: write
